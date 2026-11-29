@@ -708,8 +708,6 @@ input, select {
 
 /* ===================== Small extras ===================== */
 .about p { line-height: 1.6; margin: 0 0 12px; }
-#rows { min-height: 45vh; }
-#movie-list { min-height: 50vh; }
 .poster img { aspect-ratio: 2 / 3; }
 .episodes-more { display: block; width: 100%; max-width: 760px; margin-top: 12px; }
 
@@ -722,10 +720,30 @@ input, select {
 
 /* ================================
    NEW HIT MOVIES - PERFORMANCE
-   Optimize off-screen homepage rows
+   Fix #browse CLS and INP paint delay
 ================================ */
+
+#rows:empty { min-height: 45vh; }
+#rows:not(:empty) { min-height: 0; }
+
+#movie-list {
+    min-height: 680px;
+    contain: layout style;
+}
+
+.browse {
+    overflow-anchor: auto;
+}
 
 .home-row {
     content-visibility: auto;
     contain-intrinsic-size: auto 340px;
+}
+
+.hero-card {
+    will-change: transform;
+}
+
+.movie {
+    contain: layout style paint;
 }

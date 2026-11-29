@@ -915,37 +915,44 @@ function createSeasons(movie) {
     const seasons = getSeasons(movie);
     if (!isSeries(movie) || !seasons.length) return null;
 
-    const panel = el("div", { class: "episode-panel", "aria-live": "polite" });
     const tabs = el("div", { class: "season-tabs", role: "group", "aria-label": t("Seasons") });
+    const panelsWrap = el("div", { class: "episode-panels" });
     const buttons = [];
+    const panels = [];
 
-    const show = (season, button) => {
-        buttons.forEach(b => b.setAttribute("aria-pressed", String(b === button)));
-        const count = (season.episodeList || []).length;
-        panel.replaceChildren(
-            el("h3", {
-                class: "episodes-title",
-                text: seasonLabel(season) + " · " + t(count === 1 ? "{n} episode" : "{n} episodes", { n: count })
-            }),
-            createEpisodeList(season)
-        );
+    const show = (index) => {
+        buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === index)));
+        panels.forEach((p, i) => { p.hidden = i !== index; });
     };
 
-    seasons.forEach(season => {
+    seasons.forEach((season, index) => {
         const button = el("button", {
             class: "btn btn-outline season-tab",
             type: "button",
             "aria-pressed": "false",
             text: seasonLabel(season)
         });
-        button.addEventListener("click", () => show(season, button));
+        button.addEventListener("click", () => show(index));
         buttons.push(button);
         tabs.appendChild(button);
+
+        const count = (season.episodeList || []).length;
+        const panel = el(
+            "div",
+            { class: "episode-panel", hidden: index !== 0 },
+            el("h3", {
+                class: "episodes-title",
+                text: seasonLabel(season) + " · " + t(count === 1 ? "{n} episode" : "{n} episodes", { n: count })
+            }),
+            createEpisodeList(season)
+        );
+        panels.push(panel);
+        panelsWrap.appendChild(panel);
     });
 
-    show(seasons[0], buttons[0]);
+    show(0);
 
-    return el("section", { class: "seasons" }, el("h2", { text: t("Seasons") }), tabs, panel);
+    return el("section", { class: "seasons" }, el("h2", { text: t("Seasons") }), tabs, panelsWrap);
 }
 
 function showMovieDetails(movie) {
@@ -1424,8 +1431,9 @@ async function loadMovies() {
         const movies = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
 
         if (movies.length) {
+            const changed = !hadCachedMovies || JSON.stringify(movies) !== JSON.stringify(cached.movies);
             writeCache(movies);
-            applyMovies(movies);
+            if (changed) applyMovies(movies);
         } else if (!hadCachedMovies) {
             applyMovies([]);
         }
