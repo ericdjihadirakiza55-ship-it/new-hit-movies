@@ -15,6 +15,7 @@
     border-radius: var(--radius);
     padding: 18px;
     margin-bottom: 24px;
+    scroll-margin-top: 72px;
 }
 .field { display: block; margin-bottom: 14px; }
 .field span { display: block; margin-bottom: 4px; color: var(--muted); font-size: 14px; }
@@ -52,8 +53,65 @@
 .req-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .btn-danger { background: #7a1c1c; }
 .btn-danger:hover { background: #a02525; }
+.btn-active { background: #1f7a4a; color: #fff; }
+.btn-active:hover { background: #259459; }
 .season-box { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* Speed & mobile usability upgrades */
+.quick-bar {
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    margin-bottom: 18px;
+    background: rgba(25, 25, 35, 0.96);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.quick-links { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-sm { padding: 8px 12px; font-size: 13px; }
+.title-row { display: flex; gap: 8px; align-items: flex-end; }
+.title-row .field { flex: 1; margin-bottom: 0; }
+.title-wrap { margin-bottom: 14px; }
+.vj-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.vj-chip {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.vj-chip:hover { border-color: #fbbf24; color: #fbbf24; }
+.list-toolbar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+.slider-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 210, 63, 0.16);
+    color: #ffd23f;
+    font-size: 12px;
+    font-weight: 700;
+    margin-left: 6px;
+}
+@media (max-width: 560px) {
+    .row { grid-template-columns: 1fr; }
+    .title-row { flex-direction: column; align-items: stretch; }
+    .list-toolbar { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
@@ -80,19 +138,27 @@
 
 <!-- Admin panel -->
 <div id="panel" hidden>
-<p><button id="logout" class="btn btn-secondary" type="button">Log out</button></p>
+<div class="quick-bar" aria-label="Quick actions">
+<div class="quick-links">
+<a class="btn btn-secondary btn-sm" href="#sec-requests">Requests</a>
+<a class="btn btn-sm" href="#sec-form">+ Add / Edit</a>
+<a class="btn btn-secondary btn-sm" href="#sec-movies">Movies</a>
+</div>
+<button id="logout" class="btn btn-secondary btn-sm" type="button">Log out</button>
+</div>
 
-<section class="panel-box">
+<section id="sec-requests" class="panel-box">
 <div class="req-head">
 <h2>Visitor requests <span id="req-count"></span></h2>
-<button id="req-refresh" class="btn btn-secondary" type="button">Refresh</button>
+<button id="req-refresh" class="btn btn-secondary btn-sm" type="button">Refresh</button>
 </div>
 <div id="requests-list"><p class="status">Loading...</p></div>
 </section>
 
-<section class="panel-box">
+<section id="sec-form" class="panel-box">
 <h2 id="form-title">Add a movie</h2>
 <form id="movie-form">
+<div class="row">
 <label class="field"><span>Type</span>
 <select id="f-type">
 <option value="movie">Movie (one file)</option>
@@ -109,10 +175,17 @@
 <option value="filesfm">Files.fm</option>
 </select>
 </label>
+</div>
 
+<div class="title-wrap">
+<div class="title-row">
 <label class="field"><span>Title *</span>
 <input id="f-title" type="text" required>
 </label>
+<button id="tmdb-fill" class="btn btn-secondary" type="button">Auto-fill (TMDB)</button>
+</div>
+<p id="tmdb-status" class="message" role="status" aria-live="polite"></p>
+</div>
 
 <div class="row">
 <label class="field"><span>Genre *</span>
@@ -162,6 +235,7 @@
 <fieldset class="checks">
 <legend>Version and promotion</legend>
 <label class="check"><input id="f-interpreted" type="checkbox"> Interpreted version (narrated / translated)</label>
+<div id="vj-presets" class="vj-chips" aria-label="Quick interpreter presets"></div>
 <label class="field"><span>Interpreter name (optional)</span>
 <input id="f-interpreter" type="text" placeholder="e.g. VJ name">
 </label>
@@ -233,8 +307,20 @@
 </form>
 </section>
 
-<section class="panel-box">
-<h2>Your movies</h2>
+<section id="sec-movies" class="panel-box">
+<div class="req-head">
+<h2>Your movies <span id="movie-count" class="sub"></span></h2>
+<span id="slider-count" class="sub"></span>
+</div>
+<div class="list-toolbar">
+<input id="list-search" type="search" placeholder="Search title or VJ...">
+<select id="list-filter" aria-label="Filter movies">
+<option value="all">All titles</option>
+<option value="slider">In slider</option>
+<option value="series">Series</option>
+<option value="interpreted">Interpreted</option>
+</select>
+</div>
 <div id="admin-list"><p class="status">Loading...</p></div>
 </section>
 </div>

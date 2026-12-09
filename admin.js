@@ -5,6 +5,7 @@ import {
     addDoc,
     doc,
     setDoc,
+    updateDoc,
     deleteDoc,
     query,
     orderBy,
@@ -15,6 +16,27 @@ import {
     signInWithEmailAndPassword,
     signOut
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+/* ---------- Quick Customization ---------- */
+// 1. Paste your free TMDB v3 API key below to enable one-tap Auto-fill (TMDB).
+const TMDB_API_KEY = "0c844485ec33942f3a3b39334429b694";
+
+// 2. Add your frequent VJs here for one-tap filling under Interpreter.
+const VJ_PRESETS = [
+    // { name: "VJ Junior", photo: "https://media.newhitmovie.store/Interpreters/junior.jpg" },
+];
+
+const TMDB_GENRE_MAP = {
+    28: "action",
+    12: "action",
+    16: "animation",
+    35: "comedy",
+    18: "drama",
+    14: "fantasy",
+    27: "horror",
+    10749: "romance",
+    878: "scifi"
+};
 
 const $ = id => document.getElementById(id);
 
@@ -28,6 +50,13 @@ const formMessage = $("form-message");
 const saveButton = $("save");
 const cancelButton = $("cancel");
 const adminList = $("admin-list");
+const movieCount = $("movie-count");
+const sliderCount = $("slider-count");
+const listSearch = $("list-search");
+const listFilter = $("list-filter");
+const tmdbButton = $("tmdb-fill");
+const tmdbStatus = $("tmdb-status");
+const vjPresetsBox = $("vj-presets");
 const typeSelect = $("f-type");
 const hostingSelect = $("f-hosting");
 
@@ -37,8 +66,6 @@ const isWistia = () => hostingSelect.value === "wistia";
 const isMega = () => hostingSelect.value === "mega";
 const isFilesFm = () => hostingSelect.value === "filesfm";
 
-// Files.fm: accept the player address, or the whole <iframe ...> code copied from Files.fm
-// (Share > iframe), and keep only the https address on files.fm. Keep in sync with script.js.
 function parseFilesFm(value) {
     let v = String(value || "").trim();
     const fromCode = v.match(/src\s*=\s*["']([^"']+)["']/i);
@@ -56,7 +83,6 @@ function parseFilesFm(value) {
 }
 const FILESFM_ERROR = "paste the Files.fm player link (the src of the iframe code, on files.fm).";
 
-// MEGA: accept a link to ONE video file (or "ID#KEY") and keep only "ID#KEY".
 const MEGA_ID = /^[A-Za-z0-9_-]{6,12}#[A-Za-z0-9_-]{20,64}$/; // keep in sync with script.js
 function parseMega(value) {
     const v = String(value || "").trim();
@@ -73,8 +99,6 @@ function parseMega(value) {
 }
 const MEGA_ERROR = "paste a MEGA link to ONE video file (mega.nz/file/...), not a folder.";
 
-// Puts the watch value on a movie, part or episode: a link for R2, a Media ID for Wistia.
-// Returns an error text, or null when everything is fine.
 function setWatch(item, value) {
     if (!value) return null;
     if (isWistia()) {
@@ -114,6 +138,7 @@ function updateHostingUI() {
     for (const hint of document.querySelectorAll(".mega-hint")) hint.hidden = !mega;
     for (const hint of document.querySelectorAll(".filesfm-hint")) hint.hidden = !filesfm;
 }
+
 const seasonsBox = $("seasons-box");
 const seasonsList = $("seasons-list");
 const partsBox = $("parts-box");
@@ -134,12 +159,11 @@ let movies = [];
 let editingId = null;
 let editingAddedAt = 0;
 
-// The public site caches the movie list for a few minutes; clear it so
-// changes made here show up straight away.
 function clearSiteCache() {
     try {
         localStorage.removeItem("nhm-movies-v1");
         localStorage.removeItem("nhm-movies-v2");
+        localStorage.removeItem("nhm-movies-v3");
     } catch {
         // Ignore: storage may be blocked.
     }
@@ -159,6 +183,119 @@ function isHttps(value) {
         return false;
     }
 }
+
+function renderVjPresets() {
+    if (!VJ_PRESETS.length) {
+        vjPresetsBox.hidden = true;
+        return;
+    }
+    vjPresetsBox.hidden = false;
+    const buttons = VJ_PRESETS.map(vj => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "vj-chip";
+        btn.textContent = vj.name;
+        btn.addEventListener("click", () => {
+            $("f-interpreted").checked = true;
+            $("f-interpreter").value = vj.name;
+            if (vj.photo) $("f-interpreterPhotoUrl").value = vj.photo;
+        });
+        return btn;
+    });
+    vjPresetsBox.replaceChildren(...buttons);
+}
+
+/* ---------- TMDB Auto-Fill ---------- */
+
+async function autoFillFromTmdb() {
+    const queryTitle = $("f-title").value.trim();
+    if (!queryTitle) {
+        message(tmdbStatus, "Type a movie or series title first.", "error");
+        return;
+    }
+    if (!TMDB_API_KEY) {
+        message(tmdbStatus, "Add your free TMDB_API_KEY at the top of admin.js to enable auto-fill.", "error");
+        return;
+    }
+
+    const isTv = typeSelect.value === "series";
+    const mediaType = isTv ? "tv" : "movie";
+    tmdbButton.disabled = true;
+    message(tmdbStatus, "Searching TMDB...", "");
+
+    try {
+        const searchRes = await fetch(
+            `https://api.themoviedb.org/3/search/${mediaType}?api_key=${encodeURIComponent(TMDB_API_KEY)}&query=${encodeURIComponent(queryTitle)}`
+        );
+        const searchData = await searchRes.json();
+        const top = searchData.results && searchData.results[0];
+        if (!top) {
+            message(tmdbStatus, "No match found on TMDB.", "error");
+            return;
+        }
+
+        const [detailRes, creditsRes, videosRes] = await Promise.all([
+            fetch(`https://api.themoviedb.org/3/${mediaType}/${top.id}?api_key=${encodeURIComponent(TMDB_API_KEY)}`),
+            fetch(`https://api.themoviedb.org/3/${mediaType}/${top.id}/credits?api_key=${encodeURIComponent(TMDB_API_KEY)}`),
+            fetch(`https://api.themoviedb.org/3/${mediaType}/${top.id}/videos?api_key=${encodeURIComponent(TMDB_API_KEY)}`)
+        ]);
+        const detail = await detailRes.json();
+        const credits = await creditsRes.json();
+        const videos = await videosRes.json();
+
+        const dateStr = detail.release_date || detail.first_air_date || "";
+        if (dateStr) {
+            $("f-releaseDate").value = dateStr;
+            const yr = Number(dateStr.slice(0, 4));
+            if (yr) $("f-year").value = yr;
+        }
+
+        if (typeof detail.vote_average === "number" && detail.vote_average > 0) {
+            $("f-rating").value = detail.vote_average.toFixed(1);
+        }
+
+        const runtime = isTv
+            ? (Array.isArray(detail.episode_run_time) ? detail.episode_run_time[0] : null)
+            : detail.runtime;
+        if (runtime) $("f-runtime").value = runtime;
+
+        if (detail.overview && !$("f-description").value.trim()) {
+            $("f-description").value = detail.overview;
+        }
+
+        const genreIds = (detail.genres || []).map(g => g.id);
+        const mappedGenre = genreIds.map(id => TMDB_GENRE_MAP[id]).find(Boolean);
+        if (mappedGenre) $("f-genre").value = mappedGenre;
+
+        if (Array.isArray(credits.cast) && credits.cast.length) {
+            $("f-cast").value = credits.cast.slice(0, 5).map(c => c.name).join(", ");
+        }
+
+        if (isTv) {
+            const creators = (detail.created_by || []).map(c => c.name).join(", ");
+            if (creators) $("f-director").value = creators;
+        } else {
+            const director = (credits.crew || []).find(p => p.job === "Director");
+            if (director) $("f-director").value = director.name;
+        }
+
+        const trailer = (videos.results || []).find(
+            v => v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser")
+        );
+        if (trailer && trailer.key && !$("f-trailerUrl").value.trim()) {
+            $("f-trailerUrl").value = `https://www.youtube.com/watch?v=${trailer.key}`;
+        }
+
+        message(tmdbStatus, `Filled from TMDB: ${detail.title || detail.name || queryTitle}`, "ok");
+    } catch (err) {
+        console.error(err);
+        message(tmdbStatus, "Could not fetch TMDB details. Check connection or API key.", "error");
+    } finally {
+        tmdbButton.disabled = false;
+    }
+}
+
+tmdbButton.addEventListener("click", autoFillFromTmdb);
 
 function updateTypeUI() {
     const series = typeSelect.value === "series";
@@ -322,7 +459,6 @@ function readForm() {
         if (raw !== "") data[name] = Number(raw);
     }
 
-    // Always saved, so unticking a box really turns it off.
     for (const name of BOOL_FIELDS) {
         data[name] = $("f-" + name).checked;
     }
@@ -348,7 +484,6 @@ function fillForm(movie) {
     (movie.seasons || []).forEach(season => addSeasonRow(season));
     updateTypeUI();
 
-    // Keep older genres that are not in the dropdown, so saving does not wipe them.
     const genreSelect = $("f-genre");
     if (movie.genre && ![...genreSelect.options].some(o => o.value === movie.genre)) {
         genreSelect.append(new Option(movie.genre, movie.genre));
@@ -371,6 +506,7 @@ function resetForm() {
     seasonsList.replaceChildren();
     editingId = null;
     editingAddedAt = 0;
+    message(tmdbStatus, "", "");
     updateTypeUI();
     cancelButton.hidden = true;
 }
@@ -382,6 +518,7 @@ onAuthStateChanged(auth, user => {
     panel.hidden = !user;
 
     if (user) {
+        renderVjPresets();
         loadMovies();
         loadRequests();
     }
@@ -411,7 +548,7 @@ loginForm.addEventListener("submit", async event => {
 
 $("logout").addEventListener("click", () => signOut(auth));
 
-/* ---------- List ---------- */
+/* ---------- List, Search, Filter & Quick Slider Toggle ---------- */
 
 async function loadMovies() {
     adminList.replaceChildren(
@@ -434,19 +571,70 @@ async function loadMovies() {
     }
 }
 
+async function toggleSlider(movie, button) {
+    const nextState = movie.featured !== true;
+    button.disabled = true;
+    try {
+        await updateDoc(doc(db, "movies", movie.id), { featured: nextState });
+        movie.featured = nextState;
+        clearSiteCache();
+        renderList();
+    } catch (error) {
+        console.error(error);
+        button.disabled = false;
+        message(formMessage, "Could not update slider state. Try again.", "error");
+    }
+}
+
+function getFilteredAdminMovies() {
+    const q = (listSearch.value || "").trim().toLowerCase();
+    const filter = listFilter.value;
+
+    return movies.filter(movie => {
+        const title = (movie.title || "").toLowerCase();
+        const vj = (movie.interpreter || "").toLowerCase();
+        const matchesQuery = !q || title.includes(q) || vj.includes(q);
+        if (!matchesQuery) return false;
+
+        if (filter === "slider") return movie.featured === true;
+        if (filter === "series") return movie.type === "series";
+        if (filter === "interpreted") return movie.interpreted === true;
+        return true;
+    });
+}
+
 function renderList() {
+    const inSliderCount = movies.filter(m => m.featured === true).length;
+    sliderCount.textContent = `Slider: ${inSliderCount}/5`;
+
+    const filtered = getFilteredAdminMovies();
+    movieCount.textContent = `(${filtered.length}/${movies.length})`;
+
     if (!movies.length) {
         adminList.textContent = "No movies yet. Add your first one above.";
         return;
     }
 
-    const rows = movies.map(movie => {
+    if (!filtered.length) {
+        adminList.textContent = "No matching movies for your search or filter.";
+        return;
+    }
+
+    const rows = filtered.map(movie => {
         const row = document.createElement("div");
         row.className = "admin-item";
 
         const info = document.createElement("div");
         const title = document.createElement("p");
         title.textContent = movie.title || "Untitled movie";
+
+        if (movie.featured) {
+            const badge = document.createElement("span");
+            badge.className = "slider-badge";
+            badge.textContent = "In slider";
+            title.append(badge);
+        }
+
         const sub = document.createElement("p");
         sub.className = "sub";
         const count = (movie.seasons || []).length;
@@ -455,34 +643,42 @@ function renderList() {
             Array.isArray(movie.parts) && movie.parts.length ? movie.parts.length + " parts" : "",
             movie.year,
             movie.genre,
-            movie.interpreted ? "Interpreted" : "",
-            movie.subtitled ? "Subtitles" : "",
-            movie.featured ? "In slider" : ""
+            movie.interpreted ? (movie.interpreter ? "Interpreted (" + movie.interpreter + ")" : "Interpreted") : "",
+            movie.subtitled ? "Subtitles" : ""
         ].filter(Boolean).join(", ");
         info.append(title, sub);
 
         const actions = document.createElement("div");
         actions.className = "form-actions";
 
+        const sliderBtn = document.createElement("button");
+        sliderBtn.type = "button";
+        sliderBtn.className = movie.featured ? "btn btn-sm btn-active" : "btn btn-secondary btn-sm";
+        sliderBtn.textContent = movie.featured ? "On slider" : "+ Slider";
+        sliderBtn.addEventListener("click", () => toggleSlider(movie, sliderBtn));
+
         const edit = document.createElement("button");
         edit.type = "button";
-        edit.className = "btn btn-secondary";
+        edit.className = "btn btn-secondary btn-sm";
         edit.textContent = "Edit";
         edit.addEventListener("click", () => startEditing(movie));
 
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.className = "btn btn-danger";
+        remove.className = "btn btn-danger btn-sm";
         remove.textContent = "Delete";
         remove.addEventListener("click", () => deleteMovie(movie));
 
-        actions.append(edit, remove);
+        actions.append(sliderBtn, edit, remove);
         row.append(info, actions);
         return row;
     });
 
     adminList.replaceChildren(...rows);
 }
+
+listSearch.addEventListener("input", renderList);
+listFilter.addEventListener("change", renderList);
 
 /* ---------- Visitor requests ---------- */
 
@@ -554,20 +750,20 @@ function renderRequests(items) {
         if (kind === "request") {
             const add = document.createElement("button");
             add.type = "button";
-            add.className = "btn btn-secondary";
+            add.className = "btn btn-secondary btn-sm";
             add.textContent = "Add this movie";
             add.addEventListener("click", () => {
                 resetForm();
                 $("f-title").value = item.title || "";
                 message(formMessage, "Fill in the details, then press Save.", "ok");
-                movieForm.scrollIntoView({ behavior: "smooth" });
+                $("sec-form").scrollIntoView({ behavior: "smooth" });
             });
             actions.append(add);
         }
 
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.className = "btn btn-danger";
+        remove.className = "btn btn-danger btn-sm";
         remove.textContent = "Done / Delete";
         remove.addEventListener("click", () => deleteRequest(item));
         actions.append(remove);
@@ -601,7 +797,7 @@ function startEditing(movie) {
     fillForm(movie);
     cancelButton.hidden = false;
     message(formMessage, "", "");
-    movieForm.scrollIntoView({ behavior: "smooth", block: "start" });
+    $("sec-form").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 cancelButton.addEventListener("click", () => {
@@ -634,9 +830,8 @@ movieForm.addEventListener("submit", async event => {
         data.type = "movie";
     }
 
-    // Hosting: "r2" (default) uses links, "wistia" uses Media IDs, "mega" uses MEGA file links.
     data.hosting = isWistia() ? "wistia" : isMega() ? "mega" : isFilesFm() ? "filesfm" : "r2";
-    if (isWistia() || isMega() || isFilesFm()) delete data.watchUrl; // these titles do not use a watch link
+    if (isWistia() || isMega() || isFilesFm()) delete data.watchUrl;
 
     if (isWistia() && typeSelect.value === "movie") {
         if (!data.wistiaId) {
@@ -675,7 +870,6 @@ movieForm.addEventListener("submit", async event => {
         }
     }
 
-    // "addedAt" decides the order of "Newest": new movies go to the top.
     if (!editingId || $("f-bump").checked) data.addedAt = Date.now();
     else if (editingAddedAt) data.addedAt = editingAddedAt;
 
