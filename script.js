@@ -922,7 +922,9 @@ function createSeasons(movie) {
 
     const show = (index) => {
         buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === index)));
-        panels.forEach((p, i) => { p.hidden = i !== index; });
+        panels.forEach((p, i) => {
+            p.hidden = i !== index;
+        });
     };
 
     seasons.forEach((season, index) => {
@@ -1474,3 +1476,316 @@ window.addEventListener("nhm-lang", () => {
 
 route();
 loadMovies();
+
+/* ---------- HIGHLY FESTIVE NOEL 2026 & NEW YEAR 2027 OVERLAY (DEFERRED FOR SPEED) ---------- */
+(() => {
+  if (document.getElementById("noel-overlay-root")) return;
+
+  const mount = () => {
+    if (!document.body || document.getElementById("noel-overlay-root")) return;
+
+    const style = document.createElement("style");
+    style.id = "noel-overlay-style";
+    style.textContent = `
+      #noel-overlay-root {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 99990;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      }
+      #noel-banner {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 10px 38px 10px 12px;
+        background: linear-gradient(90deg, #6b0008, #aa121c, #d19426, #aa121c, #6b0008);
+        background-size: 200% auto;
+        border-bottom: 2.5px solid #ffd700;
+        box-shadow: 0 4px 20px rgba(212, 36, 36, 0.7);
+        animation: noelBannerFlow 4s linear infinite;
+        z-index: 100002;
+      }
+      #noel-banner-text {
+        font-size: 13.5px;
+        font-weight: 800;
+        letter-spacing: 0.3px;
+        color: #fff6d1;
+        text-shadow: 0 0 10px rgba(255, 215, 102, 0.95), 0 0 2px #000;
+        text-align: center;
+        line-height: 1.35;
+        animation: noelPulseText 1.6s ease-in-out infinite alternate;
+      }
+      #noel-close {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 24px;
+        height: 24px;
+        border: 1.5px solid #ffd700;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.45);
+        color: #ffd700;
+        font-size: 16px;
+        font-weight: bold;
+        line-height: 1;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #noel-garland {
+        position: fixed;
+        top: 36px;
+        left: 0;
+        right: 0;
+        height: 20px;
+        background: linear-gradient(180deg, rgba(14, 52, 20, 0.9), transparent);
+        border-bottom: 1.5px dashed rgba(255, 215, 0, 0.5);
+        display: flex;
+        justify-content: space-evenly;
+        align-items: flex-start;
+        padding: 0 4px;
+        z-index: 100001;
+      }
+      .noel-bulb {
+        width: 10px;
+        height: 14px;
+        border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+        box-shadow: 0 2px 6px currentColor;
+        animation: noelTwinkle 1.2s ease-in-out infinite alternate;
+      }
+      .noel-bulb:nth-child(4n+1) { background: #ff2233; color: #ff2233; animation-delay: 0s; }
+      .noel-bulb:nth-child(4n+2) { background: #ffcc00; color: #ffcc00; animation-delay: 0.3s; }
+      .noel-bulb:nth-child(4n+3) { background: #22ff66; color: #22ff66; animation-delay: 0.6s; }
+      .noel-bulb:nth-child(4n)   { background: #33aaff; color: #33aaff; animation-delay: 0.9s; }
+      
+      /* Santa hat on logo */
+      .site-header .logo {
+        position: relative !important;
+      }
+      .logo::before {
+        content: "🎅";
+        position: absolute;
+        top: -12px;
+        left: -4px;
+        font-size: 22px;
+        transform: rotate(-16deg);
+        z-index: 10;
+        animation: hatWiggle 3s ease-in-out infinite;
+      }
+      .site-header .logo span {
+        text-shadow: 0 0 8px rgba(255, 215, 0, 0.7), 0 0 2px rgba(255, 255, 255, 0.9);
+        animation: textShimmer 2.5s ease-in-out infinite alternate;
+      }
+
+      /* Glowing movie hero border */
+      .hero {
+        border: 2px solid rgba(255, 215, 0, 0.3);
+        box-shadow: 0 0 25px rgba(212, 36, 36, 0.45), inset 0 0 15px rgba(255, 215, 0, 0.25);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+
+      /* Corner ornaments */
+      .noel-ornament-l {
+        position: fixed;
+        top: 38px;
+        left: 6px;
+        font-size: 26px;
+        z-index: 100003;
+        animation: swingOrnament 3s ease-in-out infinite;
+        transform-origin: top center;
+      }
+      .noel-ornament-r {
+        position: fixed;
+        top: 38px;
+        right: 6px;
+        font-size: 26px;
+        z-index: 100003;
+        animation: swingOrnament 3.4s ease-in-out infinite;
+        transform-origin: top center;
+      }
+
+      /* Bottom banner badge */
+      #noel-bottom-badge {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin: 20px 10px;
+        padding: 12px;
+        background: linear-gradient(135deg, #1b0205, #4d0a11, #1b0205);
+        border: 1.5px solid #ffd700;
+        border-radius: 10px;
+        box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+        color: #ffd700;
+        font-weight: 700;
+        font-size: 13px;
+        text-align: center;
+        pointer-events: auto;
+      }
+
+      #noel-snow {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 99991;
+      }
+
+      @keyframes noelBannerFlow {
+        0% { background-position: 0% 50%; }
+        100% { background-position: 200% 50%; }
+      }
+      @keyframes noelPulseText {
+        0% { transform: scale(0.98); filter: brightness(1); }
+        100% { transform: scale(1.02); filter: brightness(1.2); }
+      }
+      @keyframes noelTwinkle {
+        0% { opacity: 0.3; transform: scale(0.85); box-shadow: 0 0 2px currentColor; }
+        100% { opacity: 1; transform: scale(1.15); box-shadow: 0 0 10px currentColor, 0 1px 5px currentColor; }
+      }
+      @keyframes hatWiggle {
+        0%, 100% { transform: rotate(-16deg) scale(1); }
+        50% { transform: rotate(-8deg) scale(1.1); }
+      }
+      @keyframes textShimmer {
+        0% { color: #fff; text-shadow: 0 0 6px #ffd700, 0 0 2px #fff; }
+        100% { color: #ffe680; text-shadow: 0 0 14px #ff3344, 0 0 4px #ffd700; }
+      }
+      @keyframes swingOrnament {
+        0%, 100% { transform: rotate(-10deg); }
+        50% { transform: rotate(10deg); }
+      }
+    `;
+
+    const root = document.createElement("div");
+    root.id = "noel-overlay-root";
+    root.innerHTML = `
+      <div id="noel-banner" role="region" aria-label="Holiday greeting">
+        <span id="noel-banner-text">🎄 NOHELI NZIZA &amp; UMWAKA MUSHYA 2027! ✨ Merry Christmas &amp; Happy New Year! 🎅🎁</span>
+        <button id="noel-close" type="button" aria-label="Close holiday greeting">&times;</button>
+      </div>
+      <div id="noel-garland" aria-hidden="true">
+        ${Array.from({ length: 18 }, () => '<span class="noel-bulb"></span>').join("")}
+      </div>
+      <div class="noel-ornament-l" aria-hidden="true">🔔</div>
+      <div class="noel-ornament-r" aria-hidden="true">🎄</div>
+      <canvas id="noel-snow" aria-hidden="true"></canvas>
+    `;
+
+    // Append bottom greeting above the footer
+    const footer = document.querySelector(".site-footer");
+    if (footer) {
+      const bottomBadge = document.createElement("div");
+      bottomBadge.id = "noel-bottom-badge";
+      bottomBadge.innerHTML = `🌟 Christmas Special Releases &amp; Holiday Movie Nights 🎁 Enjoy &amp; Download Now! 🎄`;
+      footer.parentNode.insertBefore(bottomBadge, footer);
+    }
+
+    document.head.appendChild(style);
+    document.body.appendChild(root);
+
+    const prevPaddingTop = document.body.style.paddingTop;
+    document.body.style.paddingTop = prevPaddingTop || "54px";
+
+    let rafId = null;
+    const cleanup = () => {
+      root.remove();
+      style.remove();
+      document.body.style.paddingTop = prevPaddingTop;
+      const bBadge = document.getElementById("noel-bottom-badge");
+      if (bBadge) bBadge.remove();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+
+    document.getElementById("noel-close").addEventListener("click", cleanup);
+
+    const canvas = document.getElementById("noel-snow");
+    const ctx = canvas.getContext("2d");
+
+    if (ctx && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      };
+      resize();
+      window.addEventListener("resize", resize, { passive: true });
+
+      // Flakes + Twinkling Gold Stars
+      const flakes = Array.from({ length: 24 }, () => ({
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        r: Math.random() * 2.2 + 1,
+        vy: Math.random() * 0.9 + 0.45,
+        drift: Math.random() * 0.7 + 0.2,
+        phase: Math.random() * Math.PI * 2,
+        alpha: Math.random() * 0.55 + 0.25,
+        isStar: Math.random() > 0.75
+      }));
+
+      const tick = () => {
+        if (!document.hidden) {
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          ctx.clearRect(0, 0, w, h);
+
+          for (const f of flakes) {
+            f.phase += 0.025;
+            f.y += f.vy;
+            f.x += Math.sin(f.phase) * f.drift;
+
+            if (f.y > h + 10) {
+              f.y = -10;
+              f.x = Math.random() * w;
+            }
+            if (f.x < -10) f.x = w + 10;
+            if (f.x > w + 10) f.x = -10;
+
+            ctx.beginPath();
+            if (f.isStar) {
+              // Twinkling golden starburst
+              const size = f.r * 2.5 * (0.6 + Math.sin(f.phase) * 0.4);
+              ctx.fillStyle = `rgba(255, 230, 140, ${f.alpha})`;
+              ctx.arc(f.x, f.y, size, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              // Soft snow flake
+              ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+              ctx.fillStyle = `rgba(255, 250, 240, ${f.alpha})`;
+              ctx.fill();
+            }
+          }
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+      tick();
+    }
+  };
+
+  const scheduleNoel = () => {
+    if ("requestIdleCallback" in window) {
+      requestIdleCallback(() => mount(), { timeout: 1800 });
+    } else {
+      setTimeout(mount, 1200);
+    }
+  };
+
+  if (document.readyState === "complete") {
+    scheduleNoel();
+  } else {
+    window.addEventListener("load", scheduleNoel, { once: true });
+  }
+})();
+/* ---------- END NOEL OVERLAY ---------- */
