@@ -203,6 +203,7 @@ input, select {
     justify-content: center;
     font-size: 48px;
     overflow: hidden;
+    position: relative;
 }
 
 .poster img {
@@ -387,7 +388,6 @@ input, select {
 }
 .episode-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .episode-buttons .btn { text-align: center; }
-
 
 /* Home rows */
 .rows { padding: 10px 20px 0; }
@@ -626,14 +626,13 @@ input, select {
 }
 
 /* ===================== Hero (top banner) ===================== */
-/* Reserve space on initial load so the page does not jump without over-tall mobile spacing */
 #featured:empty { min-height: clamp(460px, 82vw, 700px); }
 
 .hero { --cw: min(50vw, 220px); position: relative; overflow: hidden; isolation: isolate; padding: 26px 0 24px; background: #0b0b12; }
 .hero-bgs { position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at 50% 0%, rgba(225, 45, 45, 0.3), transparent 65%); }
 .hero-bgs::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,11,18,0) 0%, rgba(11,11,18,.5) 60%, var(--bg) 100%); }
 
-/* Poster cover-flow: big centre poster, two tilted neighbours */
+/* Poster cover-flow */
 .hero-stage { position: relative; height: calc(var(--cw) * 1.5 + 8px); max-width: 560px; margin: 0 auto; }
 .hero-card {
     position: absolute;
@@ -676,7 +675,7 @@ input, select {
 .hero-btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 26px; border-radius: 8px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.35); color: #fff; font-size: 17px; font-weight: 700; text-decoration: none; }
 .hero-btn-main { background: var(--accent-btn); border-color: var(--accent-btn); }
 
-/* Progress bars (they also work as the timer) */
+/* Progress bars */
 .hero-progress { display: flex; gap: 12px; max-width: 640px; margin: 26px auto 0; padding: 0 20px; }
 .hero-seg { flex: 1; display: flex; align-items: center; height: 16px; padding: 0; border: 0; background: none; cursor: pointer; }
 .hero-seg i { position: relative; display: block; width: 100%; height: 4px; border-radius: 2px; background: rgba(255,255,255,.22); overflow: hidden; }
@@ -707,7 +706,6 @@ input, select {
 .site-header.searching .search-toggle .icon-search { display: none; }
 .site-header.searching .search-toggle .icon-x { display: block; }
 
-/* While searching, the search bar replaces the logo and language switch */
 .site-header.searching .logo,
 .site-header.searching .lang-switch { display: none; }
 .site-header .search-panel { display: none; }
@@ -763,6 +761,7 @@ input, select {
 .home-row {
     content-visibility: auto;
     contain-intrinsic-size: auto 340px;
+    margin-bottom: 22px;
 }
 
 .hero-card {
@@ -771,4 +770,138 @@ input, select {
 
 .movie {
     contain: layout style paint;
+}
+
+/* ================================
+   HIGH-CONTRAST CINEMA ROWS & CARDS
+   + View More, Episode Pills & Freshness
+================================ */
+.home-row-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.home-row-head h2 {
+    position: relative;
+    display: inline-block;
+    margin: 0;
+    padding-bottom: 6px;
+    color: #ffffff;
+    letter-spacing: 0.01em;
+}
+
+.home-row-head h2::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 44px;
+    height: 3px;
+    border-radius: 999px;
+    background: #e50914;
+}
+
+.row-view-more {
+    background: none;
+    border: 0;
+    color: #ff6b72;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 2px;
+    white-space: nowrap;
+}
+
+.row-view-more:hover,
+.row-view-more:focus-visible {
+    color: #ffffff;
+}
+
+/* Subtle gold cinema frame on hover/focus */
+.movie {
+    position: relative;
+    border-radius: 12px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.movie:hover,
+.movie:focus-within {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 215, 102, 0.45);
+}
+
+/* Poster update & parts pills */
+.poster-pill {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.2;
+    pointer-events: none;
+}
+
+.poster-pill-episode {
+    background: #e50914;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(229, 9, 20, 0.45);
+}
+
+.poster-pill-parts {
+    background: rgba(16, 16, 24, 0.88);
+    color: #f5f5f7;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.movie.is-fresh-update {
+    outline: 1.5px solid rgba(229, 9, 20, 0.75);
+    border-radius: 12px;
+}
+
+/* Bottom row: interpreter + relative time */
+.card-footer-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 4px 10px 0;
+    font-size: 0.8rem;
+    color: #a8a8b3;
+}
+
+.card-interpreter {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.card-age {
+    flex-shrink: 0;
+    color: #9b9ba8;
+}
+
+.card-age.is-recent {
+    color: #2ecc71;
+    font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .movie,
+    .movie:hover,
+    .movie:focus-within {
+        transition: none;
+        transform: none;
+    }
 }

@@ -89,8 +89,6 @@ function safeUrl(value) {
 }
 
 // ---------- Image delivery ----------
-// Direct media.newhitmovie.store URLs are used by default to avoid extra transform
-// latency on mobile networks. Set IMAGE_RESIZE = true only if you want /cdn-cgi/image/.
 const IMAGE_RESIZE = false;
 const MEDIA_HOST = "https://media.newhitmovie.store/";
 
@@ -100,7 +98,6 @@ function sized(value, width, quality = 75) {
     return location.origin + "/cdn-cgi/image/width=" + width + ",quality=" + quality + ",format=auto/" + url;
 }
 
-// Small images: if the resized version fails, load the original file once.
 function fallbackToOriginal(img, original) {
     const onError = () => {
         img.removeEventListener("error", onError);
@@ -109,19 +106,18 @@ function fallbackToOriginal(img, original) {
     img.addEventListener("error", onError);
 }
 
-// Adds ?dl=1 so Cloudflare forces a download.
 function dlUrl(value) {
     const u = safeUrl(value);
     if (!u) return null;
-    if (!u.startsWith(MEDIA_HOST)) return u; // only our R2 files use the ?dl=1 rule
+    if (!u.startsWith(MEDIA_HOST)) return u;
     const url = new URL(u);
     url.searchParams.set("dl", "1");
     return url.href;
 }
 
-// ---------- Wistia, MEGA and Files.fm (other video hosts) ----------
-const WISTIA_ID = /^[A-Za-z0-9]{6,20}$/;                          // keep in sync with admin.js
-const MEGA_ID = /^[A-Za-z0-9_-]{6,12}#[A-Za-z0-9_-]{20,64}$/;     // keep in sync with admin.js
+// ---------- Wistia, MEGA and Files.fm ----------
+const WISTIA_ID = /^[A-Za-z0-9]{6,20}$/;
+const MEGA_ID = /^[A-Za-z0-9_-]{6,12}#[A-Za-z0-9_-]{20,64}$/;
 
 function wistiaId(value) {
     const id = String(value || "").trim();
@@ -216,6 +212,61 @@ function getParts(movie) {
     return Array.isArray(movie.parts)
         ? [...movie.parts].sort((a, b) => (a.number || 0) - (b.number || 0))
         : [];
+}
+
+function latestEpisodeNumber(movie) {
+    if (!isSeries(movie)) return null;
+    const seasons = getSeasons(movie);
+    let maxEp = 0;
+
+    for (const season of seasons) {
+        for (const ep of season.episodeList || []) {
+            const num = Number(ep.number) || 0;
+            if (num > maxEp) maxEp = num;
+        }
+    }
+    return maxEp > 0 ? maxEp : null;
+}
+
+function formatTimeAgo(addedAt) {
+    const ts = Number(addedAt) || 0;
+    if (!ts) return { text: "", recent: false };
+
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    const hours = Math.floor(diffSec / 3600);
+    const recent = hours < 48;
+
+    if (diffSec < 60) return { text: "just now", recent: true };
+    if (hours < 1) return { text: Math.floor(diffSec / 60) + "m ago", recent: true };
+    if (hours < 24) return { text: hours + (hours === 1 ? " hour ago" : " hours ago"), recent: true };
+
+    const days = Math.floor(hours / 24);
+    if (days < 7) return { text: days + (days === 1 ? " day ago" : " days ago"), recent: days < 2 };
+
+    const weeks = Math.floor(days / 7);
+    if (weeks < 5) return { text: weeks + (weeks === 1 ? " week ago" : " weeks ago"), recent: false };
+
+    const months = Math.floor(days / 30);
+    if (months < 12) return { text: months + (months === 1 ? " month ago" : " months ago"), recent: false };
+
+    const years = Math.floor(days / 365);
+    return { text: years + (years === 1 ? " year ago" : " years ago"), recent: false };
+}
+
+function applyBrowseFilter({ type = "all", version = "all", genre = "all", sort = "newest" }) {
+    state.type = type;
+    state.version = version;
+    state.genre = genre;
+    state.sort = sort;
+    state.shown = PAGE_SIZE;
+
+    els.type.value = type;
+    els.version.value = version;
+    els.genre.value = genre;
+    els.sort.value = sort;
+
+    renderList();
+    $("browse").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function createParts(movie) {
@@ -346,24 +397,43 @@ function createPoster(movie, priority = false) {
     return poster;
 }
 
-function interpreterLine(movie) {
-    if (movie.interpreted !== true || !movie.interpreter) return null;
-    const photo = safeUrl(movie.interpreterPhotoUrl);
-    if (!photo) return el("p", { class: "interpreter", text: "🎙 " + movie.interpreter });
-
-    return el(
-        "p",
-        { class: "interpreter interpreter-photo" },
-        (() => {
-            const avatar = el("img", { src: sized(photo, 60), alt: "", width: 20, height: 20, loading: "lazy", decoding: "async" });
-            fallbackToOriginal(avatar, photo);
-            return avatar;
-        })(),
-        movie.interpreter
-    );
-}
-
 function createCard(movie) {
+    const poster = createPoster(movie);
+    const latestEp = latestEpisodeNumber(movie);
+    const partsCount = !isSeries(movie) ? getParts(movie).length : 0;
+
+    if (latestEp) {
+        poster.appendChild(
+            el("span", {
+                class: "poster-pill poster-pill-episode",
+                text: "▶ " + t("Episode {n} added", { n: latestEp })
+            })
+        );
+    } else if (partsCount > 1) {
+        poster.appendChild(
+            el("span", {
+                class: "poster-pill poster-pill-parts",
+                text: "🎞 " + t("{n} Parts", { n: partsCount })
+            })
+        );
+    }
+
+    const age = formatTimeAgo(movie.addedAt);
+    const footerMeta = el(
+        "div",
+        { class: "card-footer-meta" },
+        el("span", {
+            class: "card-interpreter",
+            text: movie.interpreter ? "🎙 " + movie.interpreter : ""
+        }),
+        age.text
+            ? el("span", {
+                  class: "card-age" + (age.recent ? " is-recent" : ""),
+                  text: age.text
+              })
+            : null
+    );
+
     const link = el(
         "a",
         {
@@ -371,17 +441,18 @@ function createCard(movie) {
             href: "#movie=" + encodeURIComponent(movie.id),
             "aria-label": t("{title}, view details", { title: movie.title || untitled() })
         },
-        createPoster(movie),
+        poster,
         el("h3", { text: movie.title || untitled() }),
         el("p", { class: "meta", text: movieMeta(movie) }),
-        interpreterLine(movie)
+        footerMeta
     );
 
     const badges = getBadges(movie);
+    const isFreshUpdate = Boolean(latestEp && age.recent);
 
     return el(
         "article",
-        { class: "movie" },
+        { class: "movie" + (isFreshUpdate ? " is-fresh-update" : "") },
         badges.length ? el("div", { class: "badges" }, ...badges) : null,
         link
     );
@@ -471,11 +542,26 @@ function fillGenreOptions() {
 
 const ROW_SIZE = 10;
 
-function createRow(title, movies, id) {
+function createRow(title, movies, id, onViewMore) {
+    const moreBtn = onViewMore
+        ? el("button", {
+              class: "row-view-more",
+              type: "button",
+              text: t("View More") + " →"
+          })
+        : null;
+
+    if (moreBtn) moreBtn.addEventListener("click", onViewMore);
+
     return el(
         "section",
         { class: "home-row", "aria-labelledby": id },
-        el("h2", { id, text: title }),
+        el(
+            "div",
+            { class: "home-row-head" },
+            el("h2", { id, text: title }),
+            moreBtn
+        ),
         el("div", { class: "related-row" }, ...movies.map(createCard))
     );
 }
@@ -484,31 +570,51 @@ function renderRows() {
     const rows = [];
 
     const newest = [...state.movies].sort(SORTERS.newest).slice(0, ROW_SIZE);
-    if (newest.length) rows.push(createRow(t("Newest"), newest, "row-newest"));
+    if (newest.length) {
+        rows.push(createRow(t("Newest"), newest, "row-newest", () =>
+            applyBrowseFilter({ sort: "newest" })
+        ));
+    }
 
     const interpreted = state.movies
         .filter(m => m.interpreted === true)
         .sort(SORTERS.newest)
         .slice(0, ROW_SIZE);
-    if (interpreted.length) rows.push(createRow(t("Interpreted movies"), interpreted, "row-interpreted"));
+    if (interpreted.length) {
+        rows.push(createRow(t("Interpreted movies"), interpreted, "row-interpreted", () =>
+            applyBrowseFilter({ version: "interpreted", sort: "newest" })
+        ));
+    }
 
     const subtitled = state.movies
         .filter(m => m.subtitled === true)
         .sort(SORTERS.newest)
         .slice(0, ROW_SIZE);
-    if (subtitled.length) rows.push(createRow(t("Movies with subtitles"), subtitled, "row-subtitled"));
+    if (subtitled.length) {
+        rows.push(createRow(t("Movies with subtitles"), subtitled, "row-subtitled", () =>
+            applyBrowseFilter({ version: "subtitled", sort: "newest" })
+        ));
+    }
 
     const top = state.movies
         .filter(m => Number(m.rating) > 0)
         .sort(SORTERS.rating)
         .slice(0, ROW_SIZE);
-    if (top.length) rows.push(createRow(t("Top rated"), top, "row-top"));
+    if (top.length) {
+        rows.push(createRow(t("Top rated"), top, "row-top", () =>
+            applyBrowseFilter({ sort: "rating" })
+        ));
+    }
 
     const series = state.movies
         .filter(isSeries)
         .sort(SORTERS.newest)
         .slice(0, ROW_SIZE);
-    if (series.length) rows.push(createRow(t("Series"), series, "row-series"));
+    if (series.length) {
+        rows.push(createRow(t("Series"), series, "row-series", () =>
+            applyBrowseFilter({ type: "series", sort: "newest" })
+        ));
+    }
 
     els.rows.replaceChildren(...rows);
     updateRowsVisibility();
@@ -524,7 +630,7 @@ function updateRowsVisibility() {
     els.rows.hidden = !plain;
 }
 
-/* ---------- Featured slider (animated ad banner) ---------- */
+/* ---------- Featured slider ---------- */
 
 const SLIDE_COUNT = 5;
 
@@ -1382,9 +1488,7 @@ function writeCache(movies) {
             CACHE_KEY,
             JSON.stringify({ time: Date.now(), movies })
         );
-    } catch {
-        // Storage full or blocked: the site still works, just without caching.
-    }
+    } catch {}
 }
 
 function applyMovies(movies) {
@@ -1566,11 +1670,7 @@ loadMovies();
       .noel-bulb:nth-child(4n+2) { background: #ffcc00; color: #ffcc00; animation-delay: 0.3s; }
       .noel-bulb:nth-child(4n+3) { background: #22ff66; color: #22ff66; animation-delay: 0.6s; }
       .noel-bulb:nth-child(4n)   { background: #33aaff; color: #33aaff; animation-delay: 0.9s; }
-      
-      /* Santa hat on logo */
-      .site-header .logo {
-        position: relative !important;
-      }
+      .site-header .logo { position: relative !important; }
       .logo::before {
         content: "🎅";
         position: absolute;
@@ -1585,16 +1685,12 @@ loadMovies();
         text-shadow: 0 0 8px rgba(255, 215, 0, 0.7), 0 0 2px rgba(255, 255, 255, 0.9);
         animation: textShimmer 2.5s ease-in-out infinite alternate;
       }
-
-      /* Glowing movie hero border */
       .hero {
         border: 2px solid rgba(255, 215, 0, 0.3);
         box-shadow: 0 0 25px rgba(212, 36, 36, 0.45), inset 0 0 15px rgba(255, 215, 0, 0.25);
         border-radius: 12px;
         overflow: hidden;
       }
-
-      /* Corner ornaments */
       .noel-ornament-l {
         position: fixed;
         top: 38px;
@@ -1613,8 +1709,6 @@ loadMovies();
         animation: swingOrnament 3.4s ease-in-out infinite;
         transform-origin: top center;
       }
-
-      /* Bottom banner badge */
       #noel-bottom-badge {
         display: flex;
         align-items: center;
@@ -1632,7 +1726,6 @@ loadMovies();
         text-align: center;
         pointer-events: auto;
       }
-
       #noel-snow {
         position: fixed;
         inset: 0;
@@ -1641,31 +1734,12 @@ loadMovies();
         pointer-events: none;
         z-index: 99991;
       }
-
-      @keyframes noelBannerFlow {
-        0% { background-position: 0% 50%; }
-        100% { background-position: 200% 50%; }
-      }
-      @keyframes noelPulseText {
-        0% { transform: scale(0.98); filter: brightness(1); }
-        100% { transform: scale(1.02); filter: brightness(1.2); }
-      }
-      @keyframes noelTwinkle {
-        0% { opacity: 0.3; transform: scale(0.85); box-shadow: 0 0 2px currentColor; }
-        100% { opacity: 1; transform: scale(1.15); box-shadow: 0 0 10px currentColor, 0 1px 5px currentColor; }
-      }
-      @keyframes hatWiggle {
-        0%, 100% { transform: rotate(-16deg) scale(1); }
-        50% { transform: rotate(-8deg) scale(1.1); }
-      }
-      @keyframes textShimmer {
-        0% { color: #fff; text-shadow: 0 0 6px #ffd700, 0 0 2px #fff; }
-        100% { color: #ffe680; text-shadow: 0 0 14px #ff3344, 0 0 4px #ffd700; }
-      }
-      @keyframes swingOrnament {
-        0%, 100% { transform: rotate(-10deg); }
-        50% { transform: rotate(10deg); }
-      }
+      @keyframes noelBannerFlow { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+      @keyframes noelPulseText { 0% { transform: scale(0.98); filter: brightness(1); } 100% { transform: scale(1.02); filter: brightness(1.2); } }
+      @keyframes noelTwinkle { 0% { opacity: 0.3; transform: scale(0.85); box-shadow: 0 0 2px currentColor; } 100% { opacity: 1; transform: scale(1.15); box-shadow: 0 0 10px currentColor, 0 1px 5px currentColor; } }
+      @keyframes hatWiggle { 0%, 100% { transform: rotate(-16deg) scale(1); } 50% { transform: rotate(-8deg) scale(1.1); } }
+      @keyframes textShimmer { 0% { color: #fff; text-shadow: 0 0 6px #ffd700, 0 0 2px #fff; } 100% { color: #ffe680; text-shadow: 0 0 14px #ff3344, 0 0 4px #ffd700; } }
+      @keyframes swingOrnament { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
     `;
 
     const root = document.createElement("div");
@@ -1683,7 +1757,6 @@ loadMovies();
       <canvas id="noel-snow" aria-hidden="true"></canvas>
     `;
 
-    // Append bottom greeting above the footer
     const footer = document.querySelector(".site-footer");
     if (footer) {
       const bottomBadge = document.createElement("div");
@@ -1723,7 +1796,6 @@ loadMovies();
       resize();
       window.addEventListener("resize", resize, { passive: true });
 
-      // Flakes + Twinkling Gold Stars
       const flakes = Array.from({ length: 24 }, () => ({
         x: Math.random() * window.innerWidth,
         y: Math.random() * window.innerHeight,
@@ -1755,13 +1827,11 @@ loadMovies();
 
             ctx.beginPath();
             if (f.isStar) {
-              // Twinkling golden starburst
               const size = f.r * 2.5 * (0.6 + Math.sin(f.phase) * 0.4);
               ctx.fillStyle = `rgba(255, 230, 140, ${f.alpha})`;
               ctx.arc(f.x, f.y, size, 0, Math.PI * 2);
               ctx.fill();
             } else {
-              // Soft snow flake
               ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
               ctx.fillStyle = `rgba(255, 250, 240, ${f.alpha})`;
               ctx.fill();
