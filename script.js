@@ -62,7 +62,6 @@ let savedScroll = 0;
 
 /* ---------- Helpers ---------- */
 
-// Small helper to build elements safely (text is never parsed as HTML).
 function el(tag, props = {}, ...children) {
     const node = document.createElement(tag);
 
@@ -78,7 +77,6 @@ function el(tag, props = {}, ...children) {
     return node;
 }
 
-// Allow only HTTPS links.
 function safeUrl(value) {
     try {
         const url = new URL(value);
@@ -86,6 +84,10 @@ function safeUrl(value) {
     } catch {
         return null;
     }
+}
+
+function runAfterPaint(fn) {
+    requestAnimationFrame(() => setTimeout(fn, 0));
 }
 
 // ---------- Image delivery ----------
@@ -265,8 +267,10 @@ function applyBrowseFilter({ type = "all", version = "all", genre = "all", sort 
     els.genre.value = genre;
     els.sort.value = sort;
 
-    renderList();
-    $("browse").scrollIntoView({ behavior: "smooth", block: "start" });
+    runAfterPaint(() => {
+        renderList();
+        $("browse").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
 }
 
 function createParts(movie) {
@@ -999,7 +1003,7 @@ function createEpisodeList(season) {
         );
     });
 
-    const PAGE = 30;
+    const PAGE = 20;
     const list = el("ul", { class: "episode-list" }, ...items.slice(0, PAGE));
     if (items.length <= PAGE) return list;
 
@@ -1008,11 +1012,13 @@ function createEpisodeList(season) {
     const label = () => t("Show more episodes") + " (" + (items.length - shown) + ")";
     more.textContent = label();
     more.addEventListener("click", () => {
-        const next = items.slice(shown, shown + PAGE);
-        list.append(...next);
-        shown += next.length;
-        if (shown >= items.length) more.remove();
-        else more.textContent = label();
+        runAfterPaint(() => {
+            const next = items.slice(shown, shown + PAGE);
+            list.append(...next);
+            shown += next.length;
+            if (shown >= items.length) more.remove();
+            else more.textContent = label();
+        });
     });
     return el("div", {}, list, more);
 }
@@ -1258,7 +1264,7 @@ function route() {
         els.type.value = target.type;
         els.version.value = target.version;
         state.shown = PAGE_SIZE;
-        if (state.loaded) renderList();
+        if (state.loaded) runAfterPaint(renderList);
         setView("home");
         if (location.hash === "#all") window.scrollTo(0, 0);
         else $("browse").scrollIntoView();
@@ -1310,7 +1316,7 @@ function resetSearchResults() {
     els.search.value = "";
     state.query = "";
     state.shown = PAGE_SIZE;
-    renderList();
+    runAfterPaint(renderList);
 }
 
 function closeSearch() {
@@ -1331,15 +1337,17 @@ function showSearchResults() {
     els.version.value = "all";
     els.genre.value = "all";
     state.shown = PAGE_SIZE;
-    renderList();
 
     const scroll = () => $("browse").scrollIntoView({ behavior: "smooth", block: "start" });
-    if (location.hash.startsWith("#movie=")) {
-        location.hash = "#all";
-        setTimeout(scroll, 150);
-    } else {
-        scroll();
-    }
+    runAfterPaint(() => {
+        renderList();
+        if (location.hash.startsWith("#movie=")) {
+            location.hash = "#all";
+            setTimeout(scroll, 150);
+        } else {
+            scroll();
+        }
+    });
 }
 
 function showSuggestions() {
@@ -1410,15 +1418,17 @@ els.search.addEventListener("input", () => {
     searchTimer = setTimeout(() => {
         state.query = els.search.value.trim();
         state.shown = PAGE_SIZE;
-        renderList();
-        showSuggestions();
+        runAfterPaint(() => {
+            renderList();
+            showSuggestions();
+        });
     }, 150);
 });
 
 els.genre.addEventListener("change", () => {
     state.genre = els.genre.value;
     state.shown = PAGE_SIZE;
-    renderList();
+    runAfterPaint(renderList);
 });
 
 const menuButton = $("menu-toggle");
@@ -1439,24 +1449,24 @@ mainNav.addEventListener("click", event => {
 els.type.addEventListener("change", () => {
     state.type = els.type.value;
     state.shown = PAGE_SIZE;
-    renderList();
+    runAfterPaint(renderList);
 });
 
 els.version.addEventListener("change", () => {
     state.version = els.version.value;
     state.shown = PAGE_SIZE;
-    renderList();
+    runAfterPaint(renderList);
 });
 
 els.sort.addEventListener("change", () => {
     state.sort = els.sort.value;
     state.shown = PAGE_SIZE;
-    renderList();
+    runAfterPaint(renderList);
 });
 
 els.loadMore.addEventListener("click", () => {
     state.shown += PAGE_SIZE;
-    renderList();
+    runAfterPaint(renderList);
 });
 
 /* ---------- Load data ---------- */
@@ -1581,90 +1591,49 @@ window.addEventListener("nhm-lang", () => {
 route();
 loadMovies();
 
-/* ---------- HIGHLY FESTIVE NOEL 2026 & NEW YEAR 2027 OVERLAY (DEFERRED FOR SPEED) ---------- */
+/* ---------- HIGHLY FESTIVE NOEL 2026 & NEW YEAR 2027 OVERLAY ---------- */
 (() => {
-  if (document.getElementById("noel-overlay-root")) return;
+  const EXPIRE_AT = Date.parse("2027-01-03T00:00:00Z");
+  if (Date.now() >= EXPIRE_AT || document.getElementById("noel-overlay-root")) return;
 
   const mount = () => {
-    if (!document.body || document.getElementById("noel-overlay-root")) return;
+    if (Date.now() >= EXPIRE_AT || !document.body || document.getElementById("noel-overlay-root")) return;
 
     const style = document.createElement("style");
     style.id = "noel-overlay-style";
     style.textContent = `
-      #noel-overlay-root {
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        z-index: 99990;
-        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      }
+      #noel-overlay-root { position: fixed; inset: 0; pointer-events: none; z-index: 99990; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
       #noel-banner {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        pointer-events: auto;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
+        position: fixed; top: 0; left: 0; right: 0; pointer-events: auto;
+        display: flex; align-items: center; justify-content: center; gap: 10px;
         padding: 10px 38px 10px 12px;
         background: linear-gradient(90deg, #6b0008, #aa121c, #d19426, #aa121c, #6b0008);
-        background-size: 200% auto;
-        border-bottom: 2.5px solid #ffd700;
+        background-size: 200% auto; border-bottom: 2.5px solid #ffd700;
         box-shadow: 0 4px 20px rgba(212, 36, 36, 0.7);
-        animation: noelBannerFlow 4s linear infinite;
-        z-index: 100002;
+        animation: noelBannerFlow 4s linear infinite; z-index: 100002;
       }
       #noel-banner-text {
-        font-size: 13.5px;
-        font-weight: 800;
-        letter-spacing: 0.3px;
-        color: #fff6d1;
+        font-size: 13.5px; font-weight: 800; letter-spacing: 0.3px; color: #fff6d1;
         text-shadow: 0 0 10px rgba(255, 215, 102, 0.95), 0 0 2px #000;
-        text-align: center;
-        line-height: 1.35;
+        text-align: center; line-height: 1.35;
         animation: noelPulseText 1.6s ease-in-out infinite alternate;
       }
       #noel-close {
-        position: absolute;
-        right: 8px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 24px;
-        height: 24px;
-        border: 1.5px solid #ffd700;
-        border-radius: 999px;
-        background: rgba(0, 0, 0, 0.45);
-        color: #ffd700;
-        font-size: 16px;
-        font-weight: bold;
-        line-height: 1;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+        width: 24px; height: 24px; border: 1.5px solid #ffd700; border-radius: 999px;
+        background: rgba(0, 0, 0, 0.45); color: #ffd700; font-size: 16px; font-weight: bold;
+        line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
       }
       #noel-garland {
-        position: fixed;
-        top: 36px;
-        left: 0;
-        right: 0;
-        height: 20px;
+        position: fixed; top: 36px; left: 0; right: 0; height: 20px;
         background: linear-gradient(180deg, rgba(14, 52, 20, 0.9), transparent);
         border-bottom: 1.5px dashed rgba(255, 215, 0, 0.5);
-        display: flex;
-        justify-content: space-evenly;
-        align-items: flex-start;
-        padding: 0 4px;
-        z-index: 100001;
+        display: flex; justify-content: space-evenly; align-items: flex-start;
+        padding: 0 4px; z-index: 100001;
       }
       .noel-bulb {
-        width: 10px;
-        height: 14px;
-        border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
-        box-shadow: 0 2px 6px currentColor;
-        animation: noelTwinkle 1.2s ease-in-out infinite alternate;
+        width: 10px; height: 14px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%;
+        box-shadow: 0 2px 6px currentColor; animation: noelTwinkle 1.2s ease-in-out infinite alternate;
       }
       .noel-bulb:nth-child(4n+1) { background: #ff2233; color: #ff2233; animation-delay: 0s; }
       .noel-bulb:nth-child(4n+2) { background: #ffcc00; color: #ffcc00; animation-delay: 0.3s; }
@@ -1672,14 +1641,8 @@ loadMovies();
       .noel-bulb:nth-child(4n)   { background: #33aaff; color: #33aaff; animation-delay: 0.9s; }
       .site-header .logo { position: relative !important; }
       .logo::before {
-        content: "🎅";
-        position: absolute;
-        top: -12px;
-        left: -4px;
-        font-size: 22px;
-        transform: rotate(-16deg);
-        z-index: 10;
-        animation: hatWiggle 3s ease-in-out infinite;
+        content: "🎅"; position: absolute; top: -12px; left: -4px; font-size: 22px;
+        transform: rotate(-16deg); z-index: 10; animation: hatWiggle 3s ease-in-out infinite;
       }
       .site-header .logo span {
         text-shadow: 0 0 8px rgba(255, 215, 0, 0.7), 0 0 2px rgba(255, 255, 255, 0.9);
@@ -1688,58 +1651,34 @@ loadMovies();
       .hero {
         border: 2px solid rgba(255, 215, 0, 0.3);
         box-shadow: 0 0 25px rgba(212, 36, 36, 0.45), inset 0 0 15px rgba(255, 215, 0, 0.25);
-        border-radius: 12px;
-        overflow: hidden;
+        border-radius: 12px; overflow: hidden;
       }
-      .noel-ornament-l {
-        position: fixed;
-        top: 38px;
-        left: 6px;
-        font-size: 26px;
-        z-index: 100003;
-        animation: swingOrnament 3s ease-in-out infinite;
-        transform-origin: top center;
+      .noel-ornament-l, .noel-ornament-r {
+        position: fixed; top: 38px; font-size: 26px; z-index: 100003;
+        animation: swingOrnament 3s ease-in-out infinite; transform-origin: top center;
       }
-      .noel-ornament-r {
-        position: fixed;
-        top: 38px;
-        right: 6px;
-        font-size: 26px;
-        z-index: 100003;
-        animation: swingOrnament 3.4s ease-in-out infinite;
-        transform-origin: top center;
-      }
+      .noel-ornament-l { left: 6px; }
+      .noel-ornament-r { right: 6px; animation-duration: 3.4s; }
       #noel-bottom-badge {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        margin: 20px 10px;
-        padding: 12px;
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+        margin: 20px 10px; padding: 12px;
         background: linear-gradient(135deg, #1b0205, #4d0a11, #1b0205);
-        border: 1.5px solid #ffd700;
-        border-radius: 10px;
+        border: 1.5px solid #ffd700; border-radius: 10px;
         box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
-        color: #ffd700;
-        font-weight: 700;
-        font-size: 13px;
-        text-align: center;
-        pointer-events: auto;
+        color: #ffd700; font-weight: 700; font-size: 13px; text-align: center; pointer-events: auto;
       }
-      #noel-snow {
-        position: fixed;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        pointer-events: none;
-        z-index: 99991;
-      }
+      #noel-snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 99991; }
       @keyframes noelBannerFlow { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
       @keyframes noelPulseText { 0% { transform: scale(0.98); filter: brightness(1); } 100% { transform: scale(1.02); filter: brightness(1.2); } }
       @keyframes noelTwinkle { 0% { opacity: 0.3; transform: scale(0.85); box-shadow: 0 0 2px currentColor; } 100% { opacity: 1; transform: scale(1.15); box-shadow: 0 0 10px currentColor, 0 1px 5px currentColor; } }
       @keyframes hatWiggle { 0%, 100% { transform: rotate(-16deg) scale(1); } 50% { transform: rotate(-8deg) scale(1.1); } }
       @keyframes textShimmer { 0% { color: #fff; text-shadow: 0 0 6px #ffd700, 0 0 2px #fff; } 100% { color: #ffe680; text-shadow: 0 0 14px #ff3344, 0 0 4px #ffd700; } }
       @keyframes swingOrnament { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        #noel-banner, #noel-banner-text, .noel-bulb, .logo::before, .site-header .logo span, .noel-ornament-l, .noel-ornament-r {
+          animation: none !important;
+        }
+      }
     `;
 
     const root = document.createElement("div");
@@ -1758,8 +1697,9 @@ loadMovies();
     `;
 
     const footer = document.querySelector(".site-footer");
+    let bottomBadge = null;
     if (footer) {
-      const bottomBadge = document.createElement("div");
+      bottomBadge = document.createElement("div");
       bottomBadge.id = "noel-bottom-badge";
       bottomBadge.innerHTML = `🌟 Christmas Special Releases &amp; Holiday Movie Nights 🎁 Enjoy &amp; Download Now! 🎄`;
       footer.parentNode.insertBefore(bottomBadge, footer);
@@ -1772,29 +1712,31 @@ loadMovies();
     document.body.style.paddingTop = prevPaddingTop || "54px";
 
     let rafId = null;
+    let resizeHandler = null;
     const cleanup = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      if (resizeHandler) window.removeEventListener("resize", resizeHandler);
       root.remove();
       style.remove();
+      if (bottomBadge) bottomBadge.remove();
       document.body.style.paddingTop = prevPaddingTop;
-      const bBadge = document.getElementById("noel-bottom-badge");
-      if (bBadge) bBadge.remove();
-      if (rafId) cancelAnimationFrame(rafId);
     };
 
-    document.getElementById("noel-close").addEventListener("click", cleanup);
+    document.getElementById("noel-close").addEventListener("click", cleanup, { once: true });
 
     const canvas = document.getElementById("noel-snow");
     const ctx = canvas.getContext("2d");
 
     if (ctx && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const resize = () => {
+      resizeHandler = () => {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = Math.floor(window.innerWidth * dpr);
         canvas.height = Math.floor(window.innerHeight * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       };
-      resize();
-      window.addEventListener("resize", resize, { passive: true });
+      resizeHandler();
+      window.addEventListener("resize", resizeHandler, { passive: true });
 
       const flakes = Array.from({ length: 24 }, () => ({
         x: Math.random() * window.innerWidth,
